@@ -1,0 +1,16 @@
+const fs=require('fs'),vm=require('vm');
+const html=fs.readFileSync(require('node:path').join(__dirname, '..', 'index.html'),'utf8');let js=html.split('<script>')[1].split('</script>')[0];
+js=js.replace("document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>setPage(b.dataset.page)));",'').replace("render();if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));",'');
+const store={},els={workerRate:{value:'2'},brotherRate:{value:'0.75'},cycleDate:{value:'2026-12-10'},sessionDate:{value:'2026-12-10'},payAmount:{value:'400'},payDate:{value:'2026-12-10'},payNote:{value:''},modalRoot:{innerHTML:''},view:{innerHTML:''},cyclePill:{textContent:''}};let draftVals={};let alerts=[];
+const ctx={console,Date,Math,Number,String,Array,Object,JSON,Set,RegExp,Error,Intl,crypto:require('crypto').webcrypto,globalThis:null,localStorage:{getItem:k=>store[k]||null,setItem:(k,v)=>store[k]=v},document:{querySelectorAll:()=>[],getElementById:id=>els[id]||(els[id]={value:'',innerHTML:'',textContent:''}),querySelector:q=>({value:draftVals[q]||''})},alert:m=>alerts.push(String(m)),confirm:()=>true,window:{}};ctx.globalThis=ctx;vm.createContext(ctx);vm.runInContext(js,ctx);
+const run=code=>vm.runInContext(code,ctx);
+run(`createCycle()`);run(`createSession()`);run(`draftSacks=[{color:'Black',pairs:'100'},{color:'Red',pairs:'400'}]`);draftVals['[data-color="0"]']='Black';draftVals['[data-pairs="0"]']='100';draftVals['[data-color="1"]']='Red';draftVals['[data-pairs="1"]']='400';run(`saveSackDraft()`);
+run(`completeSack(db.cycles[0].sessions[0].sacks[0].id)`);run(`completeSack(db.cycles[0].sessions[0].sacks[1].id)`);
+let values=run(`(()=>{const x=sums();return [x.pairs,x.gross,x.brother,x.net,x.outstanding]})()`);
+if(JSON.stringify(values)!=='[500,1000,375,625,1000]')throw Error('Financial totals '+JSON.stringify(values));
+run(`savePayment()`);if(run(`sums().outstanding`)!==600)throw Error('Partial payment balance');
+els.payAmount.value='601';run(`savePayment()`);if(!alerts.some(a=>a.includes('cannot exceed')))throw Error('Overpayment not blocked');
+run(`endSession()`);run(`closeCycle()`);if(!alerts.some(a=>a.includes('still owes')))throw Error('Cycle closed with unpaid balance');
+els.payAmount.value='600';run(`savePayment()`);run(`closeCycle()`);if(run(`db.cycles[0].status`)!=='closed')throw Error('Cycle not closed');
+els.workerRate.value='2.5';els.brotherRate.value='1';run(`createCycle()`);if(run(`db.cycles[0].workerRate`)!==2||run(`db.cycles[1].workerRate`)!==2.5)throw Error('Historical rate changed');
+console.log('PASS: create cycle, rates, session, sack entries, completion, all key calculations, partial payment, overpayment guard, outstanding guard, close cycle, new rates without changing history.');console.log('Final current cycle:',run(`db.currentCycleId`),'stored bytes:',store['slipper_work_manager_v1'].length);
